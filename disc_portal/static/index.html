@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Disc Preservation &amp; Ripping Portal</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">&#x1F4BF;</div>
+        <div>
+          <div class="brand-title">DiscPortal</div>
+          <div class="brand-sub">BW-16D1HT Archival Suite</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-btn active" data-tab="dashboard">Dashboard &amp; Rip</button>
+        <button class="nav-btn" data-tab="reports">Sector Certificates</button>
+        <button class="nav-btn" data-tab="hardware">BW-16D1HT Guide</button>
+        <button class="nav-btn" data-tab="settings">NAS &amp; Tools Settings</button>
+      </nav>
+
+      <div class="tool-status" id="toolStatus">
+        <div class="status-title">Engine Status</div>
+        <div class="status-row"><span>MakeMKV</span><span id="st-makemkv" class="pill muted">...</span></div>
+        <div class="status-row"><span>Redumper</span><span id="st-redumper" class="pill muted">...</span></div>
+        <div class="status-row"><span>FFmpeg</span><span id="st-ffmpeg" class="pill muted">...</span></div>
+        <div class="status-row"><span>NAS Path</span><span id="st-nas" class="pill muted">...</span></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- DASHBOARD TAB -->
+      <section id="tab-dashboard" class="tab active">
+        <header class="page-head">
+          <div>
+            <h1>Optical Drive &amp; Auto-Ripper</h1>
+            <p>Detect inserted media, rip to Jellyfin/NAS format, or validate all sectors before selling.</p>
+          </div>
+          <button class="btn secondary" id="btnRefreshDrives">Scan Drives</button>
+        </header>
+
+        <div id="driveCards" class="grid-cards"></div>
+
+        <div class="card">
+          <h2>Start Rip / Sector Validation</h2>
+          <form id="ripForm" class="form-grid">
+            <label>
+              Drive
+              <input type="text" id="fDrive" value="D:" required />
+            </label>
+            <label>
+              Workflow Mode
+              <select id="fType">
+                <option value="movie">Movie / 4K UHD (Jellyfin MKV)</option>
+                <option value="game">Video Game (ISO / BIN+CUE)</option>
+                <option value="music">Music CD (320kbps MP3)</option>
+                <option value="validate">Validate All Sectors Only</option>
+              </select>
+            </label>
+            <label>
+              Title / Disc Name (optional)
+              <input type="text" id="fTitle" placeholder="Auto-detect from disc (or enter custom name)" />
+            </label>
+            <label id="wrapYear">
+              Release Year (optional)
+              <input type="number" id="fYear" placeholder="1999" min="1900" max="2100" />
+            </label>
+            <label id="wrapPlatform" class="hidden">
+              Platform / Console
+              <select id="fPlatform">
+                <option value="Auto">Auto-Detect System</option>
+                <option value="PlayStation 1">PlayStation 1 (BIN/CUE)</option>
+                <option value="PlayStation 2">PlayStation 2 (ISO/BIN)</option>
+                <option value="PlayStation 3">PlayStation 3 (BD-ROM)</option>
+                <option value="GameCube">GameCube (OmniDrive)</option>
+                <option value="Wii">Wii (OmniDrive)</option>
+                <option value="Xbox">Original Xbox (OmniDrive)</option>
+                <option value="Xbox 360">Xbox 360 (OmniDrive)</option>
+                <option value="Sega Saturn">Sega Saturn (BIN/CUE)</option>
+                <option value="PC">PC CD/DVD</option>
+              </select>
+            </label>
+            <label id="wrapArtist" class="hidden">
+              Artist
+              <input type="text" id="fArtist" placeholder="e.g. Daft Punk" />
+            </label>
+            <label id="wrapAlbum" class="hidden">
+              Album
+              <input type="text" id="fAlbum" placeholder="e.g. Discovery" />
+            </label>
+
+            <div class="form-actions">
+              <button type="submit" class="btn primary">Start Job</button>
+              <button type="button" class="btn accent" id="btnQuickValidate">Validate All Sectors Now</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Active &amp; Recent Jobs</h2>
+          <div id="jobsList" class="jobs-list"></div>
+        </div>
+      </section>
+
+      <!-- REPORTS TAB -->
+      <section id="tab-reports" class="tab">
+        <header class="page-head">
+          <div>
+            <h1>Sector Validation Certificates</h1>
+            <p>Printable proof of 100% sector readability and hash verification for reselling physical discs.</p>
+          </div>
+          <button class="btn secondary" id="btnRefreshReports">Refresh</button>
+        </header>
+        <div id="reportsList" class="reports-list"></div>
+      </section>
+
+      <!-- HARDWARE GUIDE TAB -->
+      <section id="tab-hardware" class="tab">
+        <header class="page-head">
+          <div>
+            <h1>ASUS BW-16D1HT Capabilities &amp; Firmware Guide</h1>
+            <p>What your MediaTek MT1959 drive can back up with LibreDrive vs. OmniDrive.</p>
+          </div>
+        </header>
+        <div class="card prose">
+          <h3>1. Movies &amp; Audio (Works with LibreDrive)</h3>
+          <ul>
+            <li><strong>4K UHD Blu-ray / Blu-ray / DVD:</strong> Lossless MKV remux via MakeMKV (direct-play compatible with Jellyfin).</li>
+            <li><strong>Audio CDs:</strong> Bit-accurate extraction via Redumper + 320kbps CBR or V0 MP3 encoding via FFmpeg.</li>
+          </ul>
+          <h3>2. Console Games without Modding the Console</h3>
+          <ul>
+            <li><strong>Standard CD/DVD Consoles (Redumper):</strong> PS1, PS2, Sega Saturn, Sega CD, 3DO, TurboGrafx-CD, PC CD/DVD.</li>
+            <li><strong>GameCube, Wii &amp; Original Xbox (Requires OmniDrive Firmware):</strong> Because the BW-16D1HT uses the <strong>MediaTek MT1959</strong> chipset, flashing <em>OmniDrive</em> enables direct PC dumping of GameCube (NROM), Wii (RVL-ROM), and Original Xbox (XGD1) discs without a modded console.</li>
+            <li><strong>PlayStation 3:</strong> BW-16D1HT can physically read PS3 BD-ROM sectors, but PS3 discs remain encrypted and require a disc key (<code>.dkey</code> / IRD) to decrypt.</li>
+            <li><strong>Hardware Limits:</strong> Dreamcast GD-ROMs, PSP UMDs, and PS4/PS5/Xbox One/Series discs cannot be decrypted/read in full on standard PC drives.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- SETTINGS TAB -->
+      <section id="tab-settings" class="tab">
+        <header class="page-head">
+          <div>
+            <h1>NAS &amp; Ripping Settings</h1>
+            <p>Configure your NAS mount path, Jellyfin folder names, and CLI tool paths.</p>
+          </div>
+        </header>
+        <div class="card">
+          <form id="settingsForm" class="form-grid">
+            <label>Default Drive Letter <input type="text" id="sDrive" /></label>
+            <label>NAS Base Path (UNC or Mapped) <input type="text" id="sNasBase" /></label>
+            <label>Movies Subfolder <input type="text" id="sMovies" /></label>
+            <label>Games Subfolder <input type="text" id="sGames" /></label>
+            <label>Music Subfolder <input type="text" id="sMusic" /></label>
+            <label>MP3 Quality
+              <select id="sMp3">
+                <option value="320k">320 kbps CBR</option>
+                <option value="V0">V0 VBR (~245 kbps)</option>
+              </select>
+            </label>
+            <label>MakeMKV Path <input type="text" id="sMakeMkv" /></label>
+            <label>Redumper Path <input type="text" id="sRedumper" /></label>
+            <label>FFmpeg Path <input type="text" id="sFfmpeg" /></label>
+            <label>Min Movie Length (sec) <input type="number" id="sMinLen" /></label>
+            <div class="form-actions">
+              <button type="submit" class="btn primary">Save Settings</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

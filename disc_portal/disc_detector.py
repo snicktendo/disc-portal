@@ -1,0 +1,277 @@
+"""Optical drive detection and disc type classification for Windows."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Optional
+
+
+@dataclass
+class DiscInfo:
+    """Detected optical drive and inserted disc metadata."""
+
+    drive_letter: str
+    drive_name: str
+    media_loaded: bool
+    volume_label: str = ""
+    size_bytes: int = 0
+    disc_type: str = "unknown"  # uhd_bluray, bluray, dvd_video, audio_cd, game_ps1, game_ps2, game_ps3, game_xbox, game_xbox360, game_gamecube, game_wii, game_pc, data_disc
+    category: str = "unknown"   # movie, game, music, data
+    recommended_format: str = ""
+    detected_title: str = ""
+    detected_platform: str = ""
+    detected_serial: str = ""
+    notes: str = ""
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def clean_volume_label(label: str) -> str:
+    """Convert an uppercase disc volume label like THE_MATRIX_UHD into 'The Matrix Uhd'."""
+    if not label:
+        return ""
+    cleaned = label.replace("_", " ").replace("-", " ").strip()
+    if cleaned.isupper():
+        cleaned = cleaned.title()
+    return cleaned
+
+
+def parse_nintendo_disc_header(header: bytes) -> Optional[tuple[str, str, str, str]]:
+    """
+    Parse a GameCube or Wii disc header (first >= 96 bytes).
+
+    Returns:
+        (disc_type, platform, serial, title) or None if not GC/Wii.
+    """
+    if len(header) < 96:
+        return None
+    # Wii magic word 0x5D1C9EA3 at 0x18; GameCube magic word 0xC2339F3D at 0x1C
+    is_wii = header[0x18:0x1C] == b"\x5d\x1c\x9e\xa3"
+    is_gc = header[0x1C:0x20] == b"\xc2\x33\x9f\x3d"
+    if not (is_wii or is_gc):
+        return None
+
+    serial = header[0x00:0x06].decode("ascii", errors="ignore").strip("\x00 ")
+    raw_title = header[0x20:0x60].split(b"\x00", 1)[0]
+    title = raw_title.decode("utf-8", errors="ignore").strip()
+    if is_wii:
+        return ("game_wii", "Wii", serial, title)
+    return ("game_gamecube", "GameCube", serial, title)
+
+
+def _probe_raw_disc_header(drive_letter: str) -> Optional[tuple[str, str, str, str]]:
+    """Attempt to read sector 0 of \\\\.\\<drive_letter> to identify GC/Wii discs."""
+    try:
+        with open(f"\\\\.\\{drive_letter}", "rb", buffering=0) as f:
+            header = f.read(2048)
+        return parse_nintendo_disc_header(header)
+    except OSError:
+        return None
+
+
+def classify_disc_structure(
+    top_level_entries: set[str],
+    size_bytes: int = 0,
+    system_cnf_text: str = "",
+) -> tuple[str, str, str, str]:
+    """
+    Classify a disc from its top-level directory/file names (case-insensitive).
+
+    Returns:
+        (disc_type, category, recommended_format, notes)
+    """
+    upper_entries = {e.upper() for e in top_level_entries}
+
+    # PlayStation 3
+    if "PS3_GAME" in upper_entries or "PS3_DISC.SFB" in upper_entries:
+        return (
+            "game_ps3",
+            "game",
+            "ISO (Encrypted / Requires .dkey)",
+            "PS3 BD-ROM detected. BW-16D1HT can read raw sectors, but PS3 discs require a disc key (.dkey/IRD) to decrypt.",
+        )
+
+    # PlayStation 1 / PlayStation 2
+    if "SYSTEM.CNF" in upper_entries:
+        if "BOOT2" in system_cnf_text.upper() or size_bytes > 800 * 1024 * 1024:
+            return (
+                "game_ps2",
+                "game",
+                "ISO" if size_bytes > 800 * 1024 * 1024 else "BIN/CUE",
+                "PlayStation 2 game disc detected.",
+            )
+        return (
+            "game_ps1",
+            "game",
+            "BIN/CUE",
+            "PlayStation 1 CD-ROM detected. Redumper will preserve subchannels and LibCrypt/EDC data.",
+        )
+
+    # Original Xbox / Xbox 360
+    if "DEFAULT.XEX" in upper_entries:
+        return (
+            "game_xbox360",
+            "game",
+            "ISO",
+            "Xbox 360 disc detected. Requires OmniDrive firmware on BW-16D1HT for full XGD2/XGD3 security sectors.",
+        )
+    if "DEFAULT.XBE" in upper_entries:
+        return (
+            "game_xbox",
+            "game",
+            "ISO",
+            "Original Xbox disc detected. Requires OmniDrive firmware on BW-16D1HT for full XGD1 dump.",
+        )
+
+    # Blu-ray / 4K UHD Blu-ray
+    if "BDMV" in upper_entries:
+        if size_bytes > 50 * 1024 * 1024 * 1024:
+            return (
+                "uhd_bluray",
+                "movie",
+                "MKV (Lossless Remux)",
+                "4K UHD Blu-ray detected (>50 GB). MakeMKV with LibreDrive will produce a Jellyfin-ready lossless MKV.",
+            )
+        return (
+            "bluray",
+            "movie",
+            "MKV (Lossless Remux)",
+            "Blu-ray Video disc detected. MakeMKV will produce a Jellyfin-ready lossless MKV.",
+        )
+
+    # DVD Video
+    if "VIDEO_TS" in upper_entries:
+        return (
+            "dvd_video",
+            "movie",
+            "MKV (Lossless Remux)",
+            "DVD-Video disc detected. MakeMKV will produce a Jellyfin-ready MKV.",
+        )
+
+    # Audio CD (.cda stubs shown by Windows CDFS)
+    if any(name.endswith(".CDA") for name in upper_entries):
+        return (
+            "audio_cd",
+            "music",
+            "MP3 (320kbps / V0)",
+            "Audio CD detected. Tracks will be ripped accurately and encoded to high-quality MP3.",
+        )
+
+    # PC Game / Software Disc
+    if "AUTORUN.INF" in upper_entries or "SETUP.EXE" in upper_entries:
+        return (
+            "game_pc",
+            "game",
+            "ISO" if size_bytes > 800 * 1024 * 1024 else "BIN/CUE",
+            "PC software/game disc detected.",
+        )
+
+    return (
+        "data_disc",
+        "data",
+        "ISO",
+        "Standard data disc detected.",
+    )
+
+
+def query_windows_cdrom_drives() -> list[dict]:
+    """Query Win32_CDROMDrive via PowerShell to list optical drives and media state."""
+    ps_cmd = (
+        "Get-CimInstance Win32_CDROMDrive | "
+        "Select-Object Drive, Caption, MediaLoaded, VolumeName, Size | "
+        "ConvertTo-Json -Compress"
+    )
+    try:
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_cmd],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return []
+        raw = json.loads(proc.stdout.strip())
+        if isinstance(raw, dict):
+            return [raw]
+        if isinstance(raw, list):
+            return raw
+    except Exception:
+        return []
+    return []
+
+
+def detect_disc(preferred_drive: Optional[str] = None) -> list[DiscInfo]:
+    """Detect all optical drives on Windows and classify any inserted disc."""
+    drives = query_windows_cdrom_drives()
+    results: list[DiscInfo] = []
+
+    for d in drives:
+        letter = (d.get("Drive") or "").strip()
+        if preferred_drive and letter.upper() != preferred_drive.upper():
+            continue
+        caption = (d.get("Caption") or "Optical Drive").strip()
+        media_loaded = bool(d.get("MediaLoaded"))
+        volume_name = (d.get("VolumeName") or "").strip()
+        size_bytes = int(d.get("Size") or 0)
+
+        info = DiscInfo(
+            drive_letter=letter,
+            drive_name=caption,
+            media_loaded=media_loaded,
+            volume_label=volume_name,
+            size_bytes=size_bytes,
+        )
+
+        if media_loaded and letter:
+            root = Path(f"{letter}\\")
+            try:
+                entries = {p.name for p in root.iterdir()}
+                sys_cnf_text = ""
+                sys_cnf = root / "SYSTEM.CNF"
+                if sys_cnf.is_file():
+                    sys_cnf_text = sys_cnf.read_text(errors="ignore")[:512]
+                disc_type, category, rec_fmt, notes = classify_disc_structure(
+                    entries, size_bytes=size_bytes, system_cnf_text=sys_cnf_text
+                )
+                info.disc_type = disc_type
+                info.category = category
+                info.recommended_format = rec_fmt
+                info.notes = notes
+                info.detected_title = clean_volume_label(volume_name)
+                platform_map = {
+                    "game_ps1": "PlayStation 1",
+                    "game_ps2": "PlayStation 2",
+                    "game_ps3": "PlayStation 3",
+                    "game_xbox": "Xbox",
+                    "game_xbox360": "Xbox 360",
+                    "game_pc": "PC",
+                }
+                info.detected_platform = platform_map.get(disc_type, "")
+            except OSError:
+                # Raw console discs (e.g., GameCube/Wii/Xbox without Windows-readable ISO9660)
+                nintendo = _probe_raw_disc_header(letter)
+                if nintendo:
+                    d_type, plat, serial, title = nintendo
+                    info.disc_type = d_type
+                    info.category = "game"
+                    info.recommended_format = "ISO (Redumper / OmniDrive)"
+                    info.detected_platform = plat
+                    info.detected_serial = serial
+                    info.detected_title = title
+                    info.notes = f"{plat} disc detected: {title} ({serial})."
+                else:
+                    info.disc_type = "game_console_raw"
+                    info.category = "game"
+                    info.recommended_format = "ISO (Redumper / OmniDrive)"
+                    info.notes = (
+                        "Raw console media detected (e.g., GameCube/Wii/Xbox). "
+                        "Redumper will auto-detect the system and title during dump."
+                    )
+
+        results.append(info)
+
+    return results

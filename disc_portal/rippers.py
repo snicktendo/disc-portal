@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -386,7 +387,7 @@ class JobManager:
         bitrate_args = ["-q:a", "0"] if cfg.mp3_quality.upper() == "V0" else ["-b:a", "320k"]
 
         audio_sources = sorted(staging.glob("*.wav")) or sorted(staging.glob("*.bin"))
-        if not audio_sources:
+        if not audio_sources and os.name == "nt":
             # Fallback: try direct CDA tracks from Windows drive
             drive_root = Path(f"{job.drive_letter}\\")
             audio_sources = sorted(drive_root.glob("*.cda"))
@@ -473,7 +474,7 @@ class JobManager:
                 notes="Full sector-level archival verification via Redumper.",
             )
         else:
-            device_path = f"\\\\.\\{job.drive_letter}"
+            device_path = job.drive_letter if job.drive_letter.startswith("/dev/") else f"\\\\.\\{job.drive_letter}"
             self._log(job, f"Starting raw sector scan on {device_path} ...")
 
             def on_prog(cur: int, total: int) -> None:

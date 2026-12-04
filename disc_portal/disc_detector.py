@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -63,10 +64,11 @@ def parse_nintendo_disc_header(header: bytes) -> Optional[tuple[str, str, str, s
     return ("game_gamecube", "GameCube", serial, title)
 
 
-def _probe_raw_disc_header(drive_letter: str) -> Optional[tuple[str, str, str, str]]:
-    """Attempt to read sector 0 of \\\\.\\<drive_letter> to identify GC/Wii discs."""
+def _probe_raw_disc_header(drive_id: str) -> Optional[tuple[str, str, str, str]]:
+    """Attempt to read sector 0 of a raw optical device (\\\\.\\E: or /dev/sr0) to identify GC/Wii discs."""
+    device_path = drive_id if drive_id.startswith("/dev/") else f"\\\\.\\{drive_id}"
     try:
-        with open(f"\\\\.\\{drive_letter}", "rb", buffering=0) as f:
+        with open(device_path, "rb", buffering=0) as f:
             header = f.read(2048)
         return parse_nintendo_disc_header(header)
     except OSError:
@@ -204,9 +206,69 @@ def query_windows_cdrom_drives() -> list[dict]:
     return []
 
 
+def parse_linux_lsblk_drives(lsblk_json: str) -> list[dict]:
+    """Parse `lsblk -b -J -o NAME,TYPE,MODEL,SIZE,LABEL,MOUNTPOINT` output for optical drives."""
+    try:
+        data = json.loads(lsblk_json)
+    except Exception:
+        return []
+
+    drives: list[dict] = []
+    for dev in data.get("blockdevices", []):
+        if dev.get("type") != "rom":
+            continue
+        name = dev.get("name", "sr0")
+        size_bytes = int(dev.get("size") or 0)
+        # Note: lsblk reports 1073741312 (~1G) or 0 when no disc is inserted on some drives;
+        # real discs or readable /dev/sr* will have size > 0 and/or a label/mountpoint.
+        label = (dev.get("label") or "").strip()
+        mountpoint = (dev.get("mountpoint") or "").strip()
+        drives.append({
+            "Drive": f"/dev/{name}",
+            "Caption": (dev.get("model") or "Optical Drive").strip(),
+            "MediaLoaded": size_bytes > 0 and size_bytes != 1073741312,
+            "VolumeName": label,
+            "Size": size_bytes if size_bytes != 1073741312 else 0,
+            "MountPoint": mountpoint,
+        })
+    return drives
+
+
+def query_linux_cdrom_drives() -> list[dict]:
+    """Query optical drives on Linux using lsblk."""
+    try:
+        proc = subprocess.run(
+            ["lsblk", "-b", "-J", "-o", "NAME,TYPE,MODEL,SIZE,LABEL,MOUNTPOINT"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return []
+        drives = parse_linux_lsblk_drives(proc.stdout)
+        # Double-check media presence by attempting to open /dev/sr* non-blocking if MediaLoaded is False
+        for d in drives:
+            if not d["MediaLoaded"]:
+                try:
+                    fd = os.open(d["Drive"], os.O_RDONLY | os.O_NONBLOCK)
+                    try:
+                        buf = os.pread(fd, 2048, 0)
+                        if buf:
+                            d["MediaLoaded"] = True
+                    except OSError:
+                        pass
+                    finally:
+                        os.close(fd)
+                except OSError:
+                    pass
+        return drives
+    except Exception:
+        return []
+
+
 def detect_disc(preferred_drive: Optional[str] = None) -> list[DiscInfo]:
-    """Detect all optical drives on Windows and classify any inserted disc."""
-    drives = query_windows_cdrom_drives()
+    """Detect all optical drives (Windows or Linux) and classify any inserted disc."""
+    drives = query_windows_cdrom_drives() if os.name == "nt" else query_linux_cdrom_drives()
     results: list[DiscInfo] = []
 
     for d in drives:
@@ -217,6 +279,7 @@ def detect_disc(preferred_drive: Optional[str] = None) -> list[DiscInfo]:
         media_loaded = bool(d.get("MediaLoaded"))
         volume_name = (d.get("VolumeName") or "").strip()
         size_bytes = int(d.get("Size") or 0)
+        mount_point = (d.get("MountPoint") or "").strip()
 
         info = DiscInfo(
             drive_letter=letter,
@@ -227,8 +290,10 @@ def detect_disc(preferred_drive: Optional[str] = None) -> list[DiscInfo]:
         )
 
         if media_loaded and letter:
-            root = Path(f"{letter}\\")
+            root = Path(f"{letter}\\") if os.name == "nt" else (Path(mount_point) if mount_point else None)
             try:
+                if root is None or not root.exists():
+                    raise OSError("Device not mounted")
                 entries = {p.name for p in root.iterdir()}
                 sys_cnf_text = ""
                 sys_cnf = root / "SYSTEM.CNF"

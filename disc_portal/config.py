@@ -29,7 +29,7 @@ def _find_executable(names: list[str], extra_paths: list[Path]) -> str:
 
 
 def discover_tools() -> dict[str, str]:
-    """Auto-detect MakeMKV, Redumper, and FFmpeg on Windows."""
+    """Auto-detect MakeMKV, Redumper, and FFmpeg on Windows or Linux."""
     tools_dir = BASE_DIR / "tools"
     program_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
     program_files_x86 = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
@@ -41,25 +41,34 @@ def discover_tools() -> dict[str, str]:
             program_files / "MakeMKV" / "makemkvcon64.exe",
             program_files_x86 / "MakeMKV" / "makemkvcon.exe",
             tools_dir / "makemkvcon64.exe",
+            tools_dir / "makemkvcon",
+            Path("/usr/bin/makemkvcon"),
+            Path("/usr/local/bin/makemkvcon"),
         ],
     )
     redumper = _find_executable(
         ["redumper.exe", "redumper"],
         [
             tools_dir / "redumper.exe",
+            tools_dir / "redumper",
             tools_dir / "redumper" / "redumper.exe",
             program_files / "redumper" / "redumper.exe",
             program_files_x86 / "Redumper" / "Programs" / "Redumper" / "bin" / "redumper.exe",
             Path(r"G:\BackUp\Tools\Redumper\Programs\Redumper\bin\redumper.exe"),
             Path(r"C:\Tools\MPF\Programs\Redumper\bin\redumper.exe"),
             Path(r"C:\MPF\Programs\Redumper\bin\redumper.exe"),
+            Path("/usr/local/bin/redumper"),
+            Path("/usr/bin/redumper"),
         ],
     )
     ffmpeg = _find_executable(
         ["ffmpeg.exe", "ffmpeg"],
         [
             tools_dir / "ffmpeg.exe",
+            tools_dir / "ffmpeg",
             program_files / "ffmpeg" / "bin" / "ffmpeg.exe",
+            Path("/usr/bin/ffmpeg"),
+            Path("/usr/local/bin/ffmpeg"),
         ],
     )
     return {
@@ -69,12 +78,20 @@ def discover_tools() -> dict[str, str]:
     }
 
 
+def _default_drive() -> str:
+    return "D:" if os.name == "nt" else "/dev/sr0"
+
+
+def _default_nas_path() -> str:
+    return r"Z:\Media" if os.name == "nt" else "/srv/drobo/Media"
+
+
 @dataclass
 class PortalConfig:
     """Persistent configuration for the Disc Ripping & Validation Portal."""
 
-    drive_letter: str = "D:"
-    nas_base_path: str = r"Z:\Media"
+    drive_letter: str = field(default_factory=_default_drive)
+    nas_base_path: str = field(default_factory=_default_nas_path)
     movies_subdir: str = "Movies"
     tv_subdir: str = "TV Shows"
     games_subdir: str = "Games"

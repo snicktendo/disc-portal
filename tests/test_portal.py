@@ -11,6 +11,7 @@ from disc_portal.config import PortalConfig
 from disc_portal.disc_detector import (
     classify_disc_structure,
     clean_volume_label,
+    parse_linux_lsblk_drives,
     parse_nintendo_disc_header,
 )
 from disc_portal.rippers import parse_redumper_info
@@ -142,3 +143,9 @@ WII [GameParty2.iso]:
     assert wii == ("game_wii", "Wii", "RV2E5D", "Game Party 2")
 
     assert clean_volume_label("THE_MATRIX_UHD") == "The Matrix Uhd"
+
+    lsblk_sample = '{"blockdevices":[{"name":"sr0","type":"rom","model":"ASUS BW-16D1HT","size":4699979776,"label":"GAMEPARTY2","mountpoint":null}]}'
+    parsed_linux = parse_linux_lsblk_drives(lsblk_sample)
+    assert len(parsed_linux) == 1
+    assert parsed_linux[0]["Drive"] == "/dev/sr0"
+    assert parsed_linux[0]["MediaLoaded"] is True

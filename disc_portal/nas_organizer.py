@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from pathlib import Path
@@ -76,9 +77,26 @@ def format_music_dir(
     return Path(cfg.nas_base_path) / cfg.music_subdir / clean_artist / album_folder
 
 
+def _move_or_copy_file(src_file: Path, dst_file: Path) -> None:
+    """Use instant atomic rename when on the same filesystem, otherwise copy via .part and verify size."""
+    dst_file.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if src_file.stat().st_dev == dst_file.parent.stat().st_dev:
+            os.replace(src_file, dst_file)
+            return
+    except OSError:
+        pass
+
+    tmp_dst = dst_file.parent / f".{dst_file.name}.part"
+    shutil.copy2(src_file, tmp_dst)
+    if tmp_dst.stat().st_size != src_file.stat().st_size:
+        raise IOError(f"Size mismatch transferring {src_file.name} to NAS")
+    tmp_dst.replace(dst_file)
+
+
 def transfer_to_nas(src: Path, dst: Path) -> Path:
     """
-    Copy a staged file or directory to the NAS and verify size before returning.
+    Move (same filesystem) or copy (cross-filesystem) a staged file or directory to the NAS.
     """
     if not src.exists():
         raise FileNotFoundError(f"Staging source does not exist: {src}")
@@ -86,19 +104,9 @@ def transfer_to_nas(src: Path, dst: Path) -> Path:
     if src.is_dir():
         dst.mkdir(parents=True, exist_ok=True)
         for item in src.iterdir():
-            target = dst / item.name
             if item.is_file():
-                tmp_target = dst / f".{item.name}.part"
-                shutil.copy2(item, tmp_target)
-                if tmp_target.stat().st_size != item.stat().st_size:
-                    raise IOError(f"Size mismatch transferring {item.name} to NAS")
-                tmp_target.replace(target)
+                _move_or_copy_file(item, dst / item.name)
         return dst
 
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp_dst = dst.parent / f".{dst.name}.part"
-    shutil.copy2(src, tmp_dst)
-    if tmp_dst.stat().st_size != src.stat().st_size:
-        raise IOError(f"Size mismatch transferring {src.name} to NAS")
-    tmp_dst.replace(dst)
+    _move_or_copy_file(src, dst)
     return dst

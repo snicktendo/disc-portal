@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Optional
@@ -246,8 +247,20 @@ def query_linux_cdrom_drives() -> list[dict]:
         if proc.returncode != 0 or not proc.stdout.strip():
             return []
         drives = parse_linux_lsblk_drives(proc.stdout)
-        # Double-check media presence by attempting to open /dev/sr* non-blocking if MediaLoaded is False
+        # Double-check media presence and volume label via blkid / device open
         for d in drives:
+            if d["MediaLoaded"] and not d["VolumeName"]:
+                try:
+                    blk = subprocess.run(
+                        ["blkid", "-o", "value", "-s", "LABEL", d["Drive"]],
+                        capture_output=True,
+                        text=True,
+                        timeout=5,
+                    )
+                    if blk.returncode == 0 and blk.stdout.strip():
+                        d["VolumeName"] = blk.stdout.strip()
+                except Exception:
+                    pass
             if not d["MediaLoaded"]:
                 try:
                     fd = os.open(d["Drive"], os.O_RDONLY | os.O_NONBLOCK)
@@ -290,9 +303,26 @@ def detect_disc(preferred_drive: Optional[str] = None) -> list[DiscInfo]:
         )
 
         if media_loaded and letter:
-            root = Path(f"{letter}\\") if os.name == "nt" else (Path(mount_point) if mount_point else None)
+            temp_mnt: Optional[Path] = None
+            root: Optional[Path] = None
             try:
-                if root is None or not root.exists():
+                if os.name == "nt":
+                    root = Path(f"{letter}\\")
+                elif mount_point:
+                    root = Path(mount_point)
+                else:
+                    temp_mnt = Path(tempfile.mkdtemp(prefix="discprobe_"))
+                    mnt = subprocess.run(
+                        ["mount", "-o", "ro", letter, str(temp_mnt)],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+                    if mnt.returncode != 0:
+                        raise OSError("Device not mountable as ISO9660/UDF")
+                    root = temp_mnt
+
+                if not root.exists():
                     raise OSError("Device not mounted")
                 entries = {p.name for p in root.iterdir()}
                 sys_cnf_text = ""
@@ -336,6 +366,13 @@ def detect_disc(preferred_drive: Optional[str] = None) -> list[DiscInfo]:
                         "Raw console media detected (e.g., GameCube/Wii/Xbox). "
                         "Redumper will auto-detect the system and title during dump."
                     )
+            finally:
+                if temp_mnt is not None:
+                    subprocess.run(["umount", str(temp_mnt)], capture_output=True, timeout=5)
+                    try:
+                        temp_mnt.rmdir()
+                    except OSError:
+                        pass
 
         results.append(info)
 

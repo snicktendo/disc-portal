@@ -1,15 +1,17 @@
 # DiscPortal — Optical Media Preservation & NAS Ripping Portal
 
-A local web portal for Windows that automatically detects inserted optical media, rips it in the appropriate format, names it cleanly, and moves it to your NAS — with built-in **sector-level validation** and printable buyer certificates. 
-**Created with Google Antigravity**
+A cross-platform (**Windows** & **Linux / Proxmox**) local web portal that automatically detects inserted optical media, rips it in the appropriate format, names it cleanly, and stores it on your NAS — with built-in **sector-level validation** and printable buyer certificates.
 
 ## Features
-* **Movies (4K UHD / Blu-ray / DVD):** Lossless `.mkv` remux via **MakeMKV** (`makemkvcon64.exe`), organized in Jellyfin format (`Movies/Title (Year)/Title (Year).mkv`).
-* **Video Games:** Archival `.iso` or `.bin`/`.cue` dumps via **Redumper** (`redumper.exe`), with automatic system & title detection from disc headers/info (`Games/<Platform>/<Title>/`).
+* **Movies (4K UHD / Blu-ray / DVD):** Lossless `.mkv` remux via **MakeMKV**, organized in Jellyfin format (`Movies/Title (Year)/Title (Year).mkv`).
+* **Video Games:** Archival `.iso` or `.bin`/`.cue` dumps via **Redumper**, with automatic system & title detection from disc headers/info (`Games/<Platform>/<Title>/`).
 * **Music CDs:** High-quality `320 kbps` CBR (or `V0`) MP3 encoding via **FFmpeg** (`Music/<Artist>/<Album (Year)>/`).
 * **Sector Validation Certificates:** Verifies every sector (via Redumper C2/SCSI checks or sequential raw LBA scan), computes CRC32/MD5/SHA-1/SHA-256, matches optional local Redump `.dat` files, and generates printable HTML & JSON certificates.
 
-## Quick Start
+---
+
+## Windows Version
+
 1. **Install Python dependencies:**
    ```powershell
    python -m venv .venv
@@ -24,7 +26,35 @@ A local web portal for Windows that automatically detects inserted optical media
 4. **Configure NAS path:**
    In **NAS & Tools Settings**, set your mapped drive or UNC path (e.g. `Y:\Media` or `\\NAS\Media`).
 
+---
+
+## Linux / Proxmox LXC Version
+
+Designed for Debian/Ubuntu (including a privileged Proxmox LXC container with `/dev/sr*` + `/dev/sg*` optical drive passthrough and your NAS/Drobo bind-mounted at `/srv/drobo/media`).
+
+1. **Install ripping tools & system dependencies** (FFmpeg, Redumper, MakeMKV CLI — no firmware tools included):
+   ```bash
+   chmod +x setup_tools_linux.sh start_portal.sh
+   ./setup_tools_linux.sh
+   ```
+2. **Install Python dependencies:**
+   ```bash
+   python3 -m venv .venv
+   ./.venv/bin/pip install -r requirements.txt
+   ```
+3. **Launch the portal:**
+   ```bash
+   ./start_portal.sh
+   ```
+   Open `http://<HOST_IP>:8765` in your browser and set your NAS path (e.g. `/srv/drobo/media`) and drive (e.g. `/dev/sr0`) in **NAS & Tools Settings**.
+
+---
+
 ## Running Tests
-```powershell
+```bash
+# Windows
 .\.venv\Scripts\pytest -v
+
+# Linux
+./.venv/bin/pytest -v
 ```

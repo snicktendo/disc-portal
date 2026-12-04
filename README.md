@@ -1,6 +1,7 @@
 # DiscPortal — Optical Media Preservation & NAS Ripping Portal
 
-A local web portal for Windows that automatically detects inserted optical media, rips it in the appropriate format, names it cleanly, and moves it to your NAS — with built-in **sector-level validation** and printable buyer certificates.
+A local web portal for Windows that automatically detects inserted optical media, rips it in the appropriate format, names it cleanly, and moves it to your NAS — with built-in **sector-level validation** and printable buyer certificates. 
+**Created with Google Antigravity**
 
 ## Features
 * **Movies (4K UHD / Blu-ray / DVD):** Lossless `.mkv` remux via **MakeMKV** (`makemkvcon64.exe`), organized in Jellyfin format (`Movies/Title (Year)/Title (Year).mkv`).

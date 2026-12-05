@@ -115,6 +115,7 @@ After=network.target
 
 [Service]
 Type=simple
+Environment=HOME=$HOME
 WorkingDirectory=$REPO_ROOT
 ExecStart=$REPO_ROOT/.venv/bin/uvicorn disc_portal.app:app --host 0.0.0.0 --port 8765
 Restart=always

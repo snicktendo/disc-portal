@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from dataclasses import asdict
 from pathlib import Path
 from typing import Optional
@@ -22,7 +23,7 @@ from .inventory import (
     load_inventory,
     sync_inventory_from_nas,
 )
-from .rippers import JobManager
+from .rippers import JobManager, parse_makemkv_info_tracks
 from .validator import list_validation_reports
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -42,6 +43,7 @@ class RipRequest(BaseModel):
     drive_model: str = "ASUS BW-16D1HT"
     disc_type: str = "unknown"
     size_bytes: int = 0
+    language_mode: Optional[str] = None
 
 
 class ConfigUpdate(BaseModel):
@@ -75,6 +77,22 @@ def health() -> dict:
 def get_drives() -> dict:
     drives = detect_disc()
     return {"drives": [d.to_dict() for d in drives]}
+
+
+@app.get("/api/drives/tracks")
+def scan_disc_tracks(drive: str = "/dev/sr0") -> dict:
+    cfg = load_config()
+    if not cfg.makemkv_path or not Path(cfg.makemkv_path).exists():
+        raise HTTPException(status_code=400, detail="MakeMKV is not configured")
+    proc = subprocess.run(
+        [cfg.makemkv_path, "-r", f"--minlength={cfg.makemkv_min_length_sec}", "info", f"dev:{drive}"],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=60,
+    )
+    tracks = parse_makemkv_info_tracks(proc.stdout)
+    return {"drive": drive, "titles": tracks}
 
 
 @app.get("/api/config")
@@ -111,6 +129,7 @@ def create_job(req: RipRequest) -> dict:
         drive_model=req.drive_model,
         disc_type=req.disc_type,
         size_bytes=req.size_bytes,
+        language_mode=req.language_mode,
     )
     return {"job": job.to_dict()}
 

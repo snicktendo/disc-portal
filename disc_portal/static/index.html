@@ -71,6 +71,14 @@
               Release Year (optional)
               <input type="number" id="fYear" placeholder="1999" min="1900" max="2100" />
             </label>
+            <label id="wrapLangMode">
+              Language Profile
+              <select id="fLangMode">
+                <option value="english">English Audio &amp; Subs Only</option>
+                <option value="anime">Anime (EN + JP Audio, EN Subs)</option>
+                <option value="all">All Languages</option>
+              </select>
+            </label>
             <label id="wrapPlatform" class="hidden">
               Platform / Console
               <select id="fPlatform">
@@ -97,8 +105,10 @@
 
             <div class="form-actions">
               <button type="submit" class="btn primary">Start Job</button>
+              <button type="button" class="btn secondary" id="btnScanTracks">Scan Disc Languages</button>
               <button type="button" class="btn accent" id="btnQuickValidate">Validate All Sectors Now</button>
             </div>
+            <div id="trackPreview" class="hidden" style="grid-column:1 / -1;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:13px;"></div>
           </form>
         </div>
 

@@ -87,6 +87,70 @@ def parse_redumper_info(log_text: str) -> dict[str, str]:
     return info
 
 
+LANGUAGE_PRESETS = {
+    "english": "-sel:all,+sel:audio&(eng|nolang),+sel:subtitle&(eng|nolang),-sel:mvcvideo",
+    "anime": "-sel:all,+sel:audio&(eng|jpn|nolang),+sel:subtitle&(eng|nolang),-sel:mvcvideo",
+    "all": "+sel:all,-sel:mvcvideo",
+}
+
+
+def apply_makemkv_selection(selection_string: str, settings_path: Optional[Path] = None) -> Path:
+    """Persist app_DefaultSelectionString in MakeMKV's settings.conf while preserving other keys."""
+    cfg_file = settings_path or (Path.home() / ".MakeMKV" / "settings.conf")
+    cfg_file.parent.mkdir(parents=True, exist_ok=True)
+    lines = cfg_file.read_text(encoding="utf-8").splitlines() if cfg_file.exists() else []
+    new_line = f'app_DefaultSelectionString = "{selection_string}"'
+    updated = False
+    out_lines: list[str] = []
+    for line in lines:
+        if line.strip().startswith("app_DefaultSelectionString"):
+            out_lines.append(new_line)
+            updated = True
+        else:
+            out_lines.append(line)
+    if not updated:
+        out_lines.append(new_line)
+    cfg_file.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+    return cfg_file
+
+
+def parse_makemkv_info_tracks(info_output: str) -> list[dict]:
+    """Parse TINFO and SINFO lines from `makemkvcon -r info` into title & language summaries."""
+    titles: dict[int, dict] = {}
+    streams: dict[tuple[int, int], dict] = {}
+
+    for line in info_output.splitlines():
+        if line.startswith("TINFO:"):
+            parts = line[6:].split(",", 3)
+            if len(parts) == 4:
+                tid, attr_id, _, val = parts
+                tid_i = int(tid)
+                t = titles.setdefault(tid_i, {"title_id": tid_i, "duration": "", "audio": [], "subtitles": []})
+                if attr_id == "9":
+                    t["duration"] = val.strip('"')
+        elif line.startswith("SINFO:"):
+            parts = line[6:].split(",", 4)
+            if len(parts) == 5:
+                tid, sid, attr_id, _, val = parts
+                key = (int(tid), int(sid))
+                s = streams.setdefault(key, {"type": "", "lang": ""})
+                val_clean = val.strip('"')
+                if attr_id == "1":
+                    s["type"] = val_clean.lower()
+                elif attr_id == "3":
+                    s["lang"] = val_clean.lower()
+
+    for (tid, _), s in sorted(streams.items()):
+        t = titles.setdefault(tid, {"title_id": tid, "duration": "", "audio": [], "subtitles": []})
+        lang = s["lang"] or "und"
+        if "audio" in s["type"] and lang not in t["audio"]:
+            t["audio"].append(lang)
+        elif "subtitle" in s["type"] and lang not in t["subtitles"]:
+            t["subtitles"].append(lang)
+
+    return [titles[k] for k in sorted(titles)]
+
+
 def build_makemkv_english_profile(profile_path: Path) -> Path:
     """Write a MakeMKV XML profile that keeps only English (and untagged) audio/subtitles."""
     xml_content = (
@@ -142,6 +206,7 @@ class JobManager:
         drive_model: str = "ASUS BW-16D1HT",
         disc_type: str = "unknown",
         size_bytes: int = 0,
+        language_mode: Optional[str] = None,
     ) -> RipJob:
         job = RipJob(
             job_id=uuid.uuid4().hex[:10],
@@ -155,7 +220,7 @@ class JobManager:
 
         t = threading.Thread(
             target=self._run_job,
-            args=(cfg, job, year, platform, artist, album or title, drive_model, disc_type, size_bytes),
+            args=(cfg, job, year, platform, artist, album or title, drive_model, disc_type, size_bytes, language_mode),
             daemon=True,
         )
         t.start()
@@ -211,6 +276,7 @@ class JobManager:
         drive_model: str,
         disc_type: str,
         size_bytes: int,
+        language_mode: Optional[str] = None,
     ) -> None:
         self._update(job, status="running", progress=1.0)
         staging = Path(cfg.staging_dir) / job.job_id
@@ -218,7 +284,7 @@ class JobManager:
 
         try:
             if job.job_type == "movie":
-                self._rip_movie(cfg, job, staging, year)
+                self._rip_movie(cfg, job, staging, year, language_mode=language_mode)
             elif job.job_type == "game":
                 self._rip_game(cfg, job, staging, platform, drive_model, disc_type)
             elif job.job_type == "music":
@@ -272,11 +338,23 @@ class JobManager:
             if staging.exists():
                 shutil.rmtree(staging, ignore_errors=True)
 
-    def _rip_movie(self, cfg: PortalConfig, job: RipJob, staging: Path, year: Optional[int]) -> None:
+    def _rip_movie(
+        self,
+        cfg: PortalConfig,
+        job: RipJob,
+        staging: Path,
+        year: Optional[int],
+        language_mode: Optional[str] = None,
+    ) -> None:
         if not cfg.makemkv_path or not Path(cfg.makemkv_path).exists():
             raise FileNotFoundError(
                 "MakeMKV (makemkvcon64.exe) not found. Install MakeMKV or set its path in Settings."
             )
+
+        mode = language_mode or ("english" if cfg.english_only else "all")
+        sel_str = LANGUAGE_PRESETS.get(mode, LANGUAGE_PRESETS["english"])
+        apply_makemkv_selection(sel_str)
+        self._log(job, f"Applying MakeMKV language preset '{mode}': {sel_str}")
 
         cmd = [
             cfg.makemkv_path,
@@ -284,10 +362,9 @@ class JobManager:
             "--progress=-same",
             f"--minlength={cfg.makemkv_min_length_sec}",
         ]
-        if cfg.english_only:
+        if mode == "english":
             prof = build_makemkv_english_profile(staging / "english_only.mmcp.xml")
             cmd.append(f"--profile={prof}")
-            self._log(job, "Filtering tracks to English audio & subtitles only.")
         cmd.extend([
             "mkv",
             f"dev:{job.drive_letter}",

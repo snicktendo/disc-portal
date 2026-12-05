@@ -19,6 +19,8 @@ function setupTabs() {
 function updateFormVisibility() {
   const mode = $("fType").value;
   $("wrapYear").classList.toggle("hidden", mode === "game" || mode === "validate");
+  $("wrapLangMode").classList.toggle("hidden", mode !== "movie");
+  $("btnScanTracks").classList.toggle("hidden", mode !== "movie");
   $("wrapPlatform").classList.toggle("hidden", mode !== "game");
   $("wrapArtist").classList.toggle("hidden", mode !== "music");
   $("wrapAlbum").classList.toggle("hidden", mode !== "music");
@@ -109,6 +111,7 @@ async function submitJob(jobTypeOverride = null) {
     drive_model: driveObj.drive_name || "ASUS BW-16D1HT",
     disc_type: driveObj.disc_type || "unknown",
     size_bytes: driveObj.size_bytes || 0,
+    language_mode: jobType === "movie" ? $("fLangMode").value : null,
   };
 
   const res = await fetch("/api/jobs", {
@@ -308,8 +311,39 @@ $("settingsForm").addEventListener("submit", async (e) => {
   alert("Settings saved.");
 });
 
+async function scanDiscTracks() {
+  const drive = $("fDrive").value.trim();
+  const box = $("trackPreview");
+  box.classList.remove("hidden");
+  box.textContent = `Scanning ${drive} for audio & subtitle languages (may take 10–20s)...`;
+  try {
+    const res = await fetch(`/api/drives/tracks?drive=${encodeURIComponent(drive)}`);
+    const data = await res.json();
+    if (!res.ok) {
+      box.textContent = `Error: ${data.detail || res.statusText}`;
+      return;
+    }
+    const titles = data.titles || [];
+    if (!titles.length) {
+      box.textContent = "No main titles found on disc.";
+      return;
+    }
+    box.innerHTML = titles
+      .map(
+        (t) =>
+          `<div><strong>Title ${t.title_id}</strong> (${t.duration || "?"}) &mdash; <strong>Audio:</strong> ${
+            t.audio.length ? t.audio.join(", ") : "none"
+          } &bull; <strong>Subtitles:</strong> ${t.subtitles.length ? t.subtitles.join(", ") : "none"}</div>`
+      )
+      .join("");
+  } catch (err) {
+    box.textContent = `Failed to scan tracks: ${err}`;
+  }
+}
+
 $("fType").addEventListener("change", updateFormVisibility);
 $("btnRefreshDrives").addEventListener("click", loadDrives);
+$("btnScanTracks").addEventListener("click", scanDiscTracks);
 $("btnRefreshReports").addEventListener("click", loadReports);
 $("btnQuickValidate").addEventListener("click", () => submitJob("validate"));
 $("ripForm").addEventListener("submit", (e) => {

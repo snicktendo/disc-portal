@@ -21,7 +21,12 @@ from disc_portal.inventory import (
     inventory_summary,
     sync_inventory_from_nas,
 )
-from disc_portal.rippers import build_makemkv_english_profile, parse_redumper_info
+from disc_portal.rippers import (
+    apply_makemkv_selection,
+    build_makemkv_english_profile,
+    parse_makemkv_info_tracks,
+    parse_redumper_info,
+)
 from disc_portal.nas_organizer import (
     format_game_path,
     format_jellyfin_movie_path,
@@ -197,3 +202,29 @@ def test_inventory_tracking_and_nas_scan(tmp_path: Path) -> None:
     assert summary["games"] == 1
     assert summary["music"] == 1
     assert "The Matrix (1999)" in export_inventory_csv(sync_inventory_from_nas(cfg, path=inv_file))
+
+
+def test_makemkv_track_parsing_and_settings(tmp_path: Path) -> None:
+    sample_info = """TINFO:0,9,0,"1:47:12"
+SINFO:0,0,1,6201,"Video"
+SINFO:0,1,1,6202,"Audio"
+SINFO:0,1,3,0,"eng"
+SINFO:0,2,1,6202,"Audio"
+SINFO:0,2,3,0,"jpn"
+SINFO:0,3,1,6203,"Subtitles"
+SINFO:0,3,3,0,"eng"
+SINFO:0,4,1,6203,"Subtitles"
+SINFO:0,4,3,0,"spa"
+"""
+    tracks = parse_makemkv_info_tracks(sample_info)
+    assert len(tracks) == 1
+    assert tracks[0]["duration"] == "1:47:12"
+    assert tracks[0]["audio"] == ["eng", "jpn"]
+    assert tracks[0]["subtitles"] == ["eng", "spa"]
+
+    sconf = tmp_path / "settings.conf"
+    sconf.write_text('app_Key = "TESTKEY"\n', encoding="utf-8")
+    apply_makemkv_selection("-sel:all,+sel:audio&(eng|jpn)", settings_path=sconf)
+    text = sconf.read_text(encoding="utf-8")
+    assert 'app_Key = "TESTKEY"' in text
+    assert 'app_DefaultSelectionString = "-sel:all,+sel:audio&(eng|jpn)"' in text

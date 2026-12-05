@@ -247,8 +247,26 @@ def query_linux_cdrom_drives() -> list[dict]:
         if proc.returncode != 0 or not proc.stdout.strip():
             return []
         drives = parse_linux_lsblk_drives(proc.stdout)
-        # Double-check media presence and volume label via blkid / device open
+        # Verify physical tray/disc status via CDROM_DRIVE_STATUS ioctl (0x5326 -> 4 == CDS_DISC_OK)
+        # because Linux lsblk caches the previous disc's size in headless containers.
         for d in drives:
+            try:
+                import fcntl  # POSIX only
+
+                fd = os.open(d["Drive"], os.O_RDONLY | os.O_NONBLOCK)
+                try:
+                    status = fcntl.ioctl(fd, 0x5326)
+                finally:
+                    os.close(fd)
+                if status != 4:
+                    d["MediaLoaded"] = False
+                    d["Size"] = 0
+                    d["VolumeName"] = ""
+                    continue
+                d["MediaLoaded"] = True
+            except Exception:
+                pass
+
             if d["MediaLoaded"] and not d["VolumeName"]:
                 try:
                     blk = subprocess.run(
@@ -260,19 +278,6 @@ def query_linux_cdrom_drives() -> list[dict]:
                     if blk.returncode == 0 and blk.stdout.strip():
                         d["VolumeName"] = blk.stdout.strip()
                 except Exception:
-                    pass
-            if not d["MediaLoaded"]:
-                try:
-                    fd = os.open(d["Drive"], os.O_RDONLY | os.O_NONBLOCK)
-                    try:
-                        buf = os.pread(fd, 2048, 0)
-                        if buf:
-                            d["MediaLoaded"] = True
-                    except OSError:
-                        pass
-                    finally:
-                        os.close(fd)
-                except OSError:
                     pass
         return drives
     except Exception:

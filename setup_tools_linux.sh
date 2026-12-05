@@ -15,20 +15,23 @@ DRIVE_PATH="/dev/sr0"
 INSTALL_FFMPEG=1
 INSTALL_REDUMPER=1
 INSTALL_MAKEMKV=1
+INSTALL_KEYDB=1
 INSTALL_SERVICE=0
 
 if [[ $UNATTENDED -eq 0 && -t 0 ]] && command -v whiptail >/dev/null 2>&1; then
   CHOICES=$(whiptail --title "DiscPortal Linux Setup" --checklist \
-    "Select components to install (Space to toggle, Enter to confirm):" 16 72 5 \
+    "Select components to install (Space to toggle, Enter to confirm):" 17 72 6 \
     "FFMPEG" "FFmpeg (Music CDs -> 320kbps MP3)" ON \
     "REDUMPER" "Redumper (Video Games + Sector Validation)" ON \
     "MAKEMKV" "MakeMKV CLI (4K UHD / Blu-ray / DVD -> MKV)" ON \
+    "KEYDB" "Download AACS KeyDB (4K UHD volume keys)" ON \
     "SYSTEMD" "Install & enable systemd background service" OFF \
     3>&1 1>&2 2>&3) || exit 0
 
   INSTALL_FFMPEG=$([[ "$CHOICES" == *"FFMPEG"* ]] && echo 1 || echo 0)
   INSTALL_REDUMPER=$([[ "$CHOICES" == *"REDUMPER"* ]] && echo 1 || echo 0)
   INSTALL_MAKEMKV=$([[ "$CHOICES" == *"MAKEMKV"* ]] && echo 1 || echo 0)
+  INSTALL_KEYDB=$([[ "$CHOICES" == *"KEYDB"* ]] && echo 1 || echo 0)
   INSTALL_SERVICE=$([[ "$CHOICES" == *"SYSTEMD"* ]] && echo 1 || echo 0)
 
   NAS_PATH=$(whiptail --title "NAS Destination" --inputbox \
@@ -75,6 +78,20 @@ if [[ $INSTALL_MAKEMKV -eq 1 ]] && ! command -v makemkvcon >/dev/null 2>&1; then
   sudo ldconfig
   rm -rf /tmp/makemkv_dl
   echo "[OK] Installed MakeMKV CLI to /usr/bin/makemkvcon"
+fi
+
+if [[ $INSTALL_KEYDB -eq 1 ]]; then
+  echo "[*] Downloading AACS KeyDB (4K UHD volume keys)..."
+  mkdir -p "$HOME/.MakeMKV" /tmp/kdb_dl
+  curl -sL "http://fvonline-db.bplaced.net/fv_download.php?lang=eng" -o /tmp/kdb_dl/keydb.zip
+  unzip -o -q /tmp/kdb_dl/keydb.zip -d /tmp/kdb_dl
+  KFILE=$(find /tmp/kdb_dl -iname "keydb.cfg" | head -n1 || true)
+  if [[ -n "$KFILE" ]]; then
+    install -m 644 "$KFILE" "$HOME/.MakeMKV/KEYDB.cfg"
+    install -m 644 "$KFILE" "$HOME/.MakeMKV/keydb.cfg"
+    echo "[OK] Installed KEYDB.cfg to $HOME/.MakeMKV/"
+  fi
+  rm -rf /tmp/kdb_dl
 fi
 
 cd "$REPO_ROOT"

@@ -22,6 +22,7 @@ function Invoke-DiscPortalInstall {
         [bool]$InstallMakeMKV,
         [bool]$InstallRedumper,
         [bool]$InstallFFmpeg,
+        [bool]$InstallKeyDB,
         [bool]$EnglishOnly,
         [bool]$CreateShortcut,
         [scriptblock]$Log = { param($msg) Write-Host $msg }
@@ -98,6 +99,29 @@ function Invoke-DiscPortalInstall {
         }
     }
 
+    if ($InstallKeyDB) {
+        $mkDir = Join-Path $env:USERPROFILE ".MakeMKV"
+        New-Item -ItemType Directory -Force -Path $mkDir | Out-Null
+        $kdbDest = Join-Path $mkDir "KEYDB.cfg"
+        & $Log "[*] Downloading AACS KeyDB (4K UHD volume keys)..."
+        $kdbZip = Join-Path $ToolsDir "keydb_eng.zip"
+        $kdbExtract = Join-Path $ToolsDir "keydb_extract"
+        try {
+            Invoke-WebRequest -Uri "http://fvonline-db.bplaced.net/fv_download.php?lang=eng" -OutFile $kdbZip
+            Expand-Archive -Path $kdbZip -DestinationPath $kdbExtract -Force
+            $kdbFile = Get-ChildItem -Path $kdbExtract -Filter "keydb.cfg" -Recurse | Select-Object -First 1
+            if ($kdbFile) {
+                Copy-Item $kdbFile.FullName -Destination $kdbDest -Force
+                & $Log "[OK] Installed KEYDB.cfg to $kdbDest"
+            }
+        } catch {
+            & $Log "[!] Could not download KEYDB.cfg: $($_.Exception.Message)"
+        } finally {
+            Remove-Item $kdbZip -Force -ErrorAction SilentlyContinue
+            Remove-Item $kdbExtract -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     # Write initial config.json if not present or update NAS/English settings
     $cfgPath = Join-Path $RepoRoot "config.json"
     $cfgObj = if (Test-Path $cfgPath) {
@@ -135,6 +159,7 @@ if ($Headless) {
         -InstallMakeMKV (-not $SkipMakeMKV) `
         -InstallRedumper (-not $SkipRedumper) `
         -InstallFFmpeg (-not $SkipFFmpeg) `
+        -InstallKeyDB $true `
         -EnglishOnly $true `
         -CreateShortcut $false
     exit 0
@@ -239,6 +264,13 @@ $chkFFmpeg.Location = New-Object System.Drawing.Point(14, 96)
 $chkFFmpeg.AutoSize = $true
 $grpFeatures.Controls.Add($chkFFmpeg)
 
+$chkKeyDB = New-Object System.Windows.Forms.CheckBox
+$chkKeyDB.Text = "Download AACS KeyDB (4K UHD volume keys)"
+$chkKeyDB.Checked = $true
+$chkKeyDB.Location = New-Object System.Drawing.Point(320, 96)
+$chkKeyDB.AutoSize = $true
+$grpFeatures.Controls.Add($chkKeyDB)
+
 $chkEnglish = New-Object System.Windows.Forms.CheckBox
 $chkEnglish.Text = "Filter Movies to English Audio & Subtitles Only"
 $chkEnglish.Checked = $true
@@ -283,6 +315,7 @@ $btnInstall.Add_Click({
             -InstallMakeMKV $chkMakeMKV.Checked `
             -InstallRedumper $chkRedumper.Checked `
             -InstallFFmpeg $chkFFmpeg.Checked `
+            -InstallKeyDB $chkKeyDB.Checked `
             -EnglishOnly $chkEnglish.Checked `
             -CreateShortcut $chkShortcut.Checked `
             -Log $logger

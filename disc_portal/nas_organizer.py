@@ -41,6 +41,24 @@ def format_jellyfin_movie_path(
     return Path(cfg.nas_base_path) / cfg.movies_subdir / folder_name / f"{file_stem}.mkv"
 
 
+def format_jellyfin_tv_episode_path(
+    cfg: PortalConfig,
+    show_name: str,
+    season: int = 1,
+    episode: int = 1,
+) -> Path:
+    """
+    Build a Jellyfin-compliant TV episode destination path.
+
+    Example:
+        <NAS>/TV Shows/Cowboy Bebop/Season 01/Cowboy Bebop - S01E01.mkv
+    """
+    clean_show = sanitize_filename(show_name) or "TV Show"
+    season_folder = f"Season {season:02d}"
+    ep_file = f"{clean_show} - S{season:02d}E{episode:02d}.mkv"
+    return Path(cfg.nas_base_path) / cfg.tv_subdir / clean_show / season_folder / ep_file
+
+
 def format_game_path(
     cfg: PortalConfig,
     title: str,

@@ -30,6 +30,7 @@ from disc_portal.rippers import (
 from disc_portal.nas_organizer import (
     format_game_path,
     format_jellyfin_movie_path,
+    format_jellyfin_tv_episode_path,
     format_music_dir,
     sanitize_filename,
     transfer_to_nas,
@@ -60,6 +61,9 @@ def test_nas_path_formatting_and_transfer(tmp_path: Path) -> None:
     cfg = PortalConfig(nas_base_path=str(tmp_path / "NAS"))
     movie = format_jellyfin_movie_path(cfg, "Spider-Man: Into the Spider-Verse", year=2018)
     assert movie.parts[-2:] == ("Spider-Man Into the Spider-Verse (2018)", "Spider-Man Into the Spider-Verse (2018).mkv")
+
+    tv_ep = format_jellyfin_tv_episode_path(cfg, "Cowboy Bebop", season=1, episode=5)
+    assert tv_ep.parts[-3:] == ("Cowboy Bebop", "Season 01", "Cowboy Bebop - S01E05.mkv")
 
     game = format_game_path(cfg, "Shadow of the Colossus", "PlayStation 2", ".iso")
     assert game.parts[-3:] == ("PlayStation 2", "Shadow of the Colossus", "Shadow of the Colossus.iso")

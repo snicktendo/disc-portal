@@ -58,6 +58,7 @@
               Workflow Mode
               <select id="fType">
                 <option value="movie">Movie / 4K UHD (Jellyfin MKV)</option>
+                <option value="tv">TV Show Disc (Separate Episodes)</option>
                 <option value="game">Video Game (ISO / BIN+CUE)</option>
                 <option value="music">Music CD (320kbps MP3)</option>
                 <option value="validate">Validate All Sectors Only</option>
@@ -78,6 +79,14 @@
                 <option value="anime">Anime (EN + JP Audio, EN Subs)</option>
                 <option value="all">All Languages</option>
               </select>
+            </label>
+            <label id="wrapSeason" class="hidden">
+              Season #
+              <input type="number" id="fSeason" value="1" min="1" max="99" />
+            </label>
+            <label id="wrapStartEp" class="hidden">
+              Starting Episode #
+              <input type="number" id="fStartEpisode" value="1" min="1" max="999" />
             </label>
             <label id="wrapPlatform" class="hidden">
               Platform / Console

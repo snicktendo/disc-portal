@@ -18,9 +18,11 @@ function setupTabs() {
 
 function updateFormVisibility() {
   const mode = $("fType").value;
-  $("wrapYear").classList.toggle("hidden", mode === "game" || mode === "validate");
-  $("wrapLangMode").classList.toggle("hidden", mode !== "movie");
-  $("btnScanTracks").classList.toggle("hidden", mode !== "movie");
+  $("wrapYear").classList.toggle("hidden", mode === "game" || mode === "validate" || mode === "tv");
+  $("wrapLangMode").classList.toggle("hidden", mode !== "movie" && mode !== "tv");
+  $("btnScanTracks").classList.toggle("hidden", mode !== "movie" && mode !== "tv");
+  $("wrapSeason").classList.toggle("hidden", mode !== "tv");
+  $("wrapStartEp").classList.toggle("hidden", mode !== "tv");
   $("wrapPlatform").classList.toggle("hidden", mode !== "game");
   $("wrapArtist").classList.toggle("hidden", mode !== "music");
   $("wrapAlbum").classList.toggle("hidden", mode !== "music");
@@ -111,7 +113,9 @@ async function submitJob(jobTypeOverride = null) {
     drive_model: driveObj.drive_name || "ASUS BW-16D1HT",
     disc_type: driveObj.disc_type || "unknown",
     size_bytes: driveObj.size_bytes || 0,
-    language_mode: jobType === "movie" ? $("fLangMode").value : null,
+    language_mode: (jobType === "movie" || jobType === "tv") ? $("fLangMode").value : null,
+    season: parseInt($("fSeason").value, 10) || 1,
+    start_episode: parseInt($("fStartEpisode").value, 10) || 1,
   };
 
   const res = await fetch("/api/jobs", {

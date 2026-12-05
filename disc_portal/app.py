@@ -44,6 +44,8 @@ class RipRequest(BaseModel):
     disc_type: str = "unknown"
     size_bytes: int = 0
     language_mode: Optional[str] = None
+    season: int = 1
+    start_episode: int = 1
 
 
 class ConfigUpdate(BaseModel):
@@ -113,7 +115,7 @@ def update_config(payload: ConfigUpdate) -> dict:
 
 @app.post("/api/jobs")
 def create_job(req: RipRequest) -> dict:
-    if req.job_type not in {"movie", "game", "music", "validate"}:
+    if req.job_type not in {"movie", "tv", "game", "music", "validate"}:
         raise HTTPException(status_code=400, detail="Invalid job_type")
     title = req.title.strip() or "Auto"
     cfg = load_config()
@@ -130,6 +132,8 @@ def create_job(req: RipRequest) -> dict:
         disc_type=req.disc_type,
         size_bytes=req.size_bytes,
         language_mode=req.language_mode,
+        season=req.season,
+        start_episode=req.start_episode,
     )
     return {"job": job.to_dict()}
 

@@ -18,6 +18,7 @@ from .inventory import InventoryItem, add_or_update_item
 from .nas_organizer import (
     format_game_path,
     format_jellyfin_movie_path,
+    format_jellyfin_tv_episode_path,
     format_music_dir,
     sanitize_filename,
     transfer_to_nas,
@@ -207,6 +208,8 @@ class JobManager:
         disc_type: str = "unknown",
         size_bytes: int = 0,
         language_mode: Optional[str] = None,
+        season: int = 1,
+        start_episode: int = 1,
     ) -> RipJob:
         job = RipJob(
             job_id=uuid.uuid4().hex[:10],
@@ -220,7 +223,7 @@ class JobManager:
 
         t = threading.Thread(
             target=self._run_job,
-            args=(cfg, job, year, platform, artist, album or title, drive_model, disc_type, size_bytes, language_mode),
+            args=(cfg, job, year, platform, artist, album or title, drive_model, disc_type, size_bytes, language_mode, season, start_episode),
             daemon=True,
         )
         t.start()
@@ -277,6 +280,8 @@ class JobManager:
         disc_type: str,
         size_bytes: int,
         language_mode: Optional[str] = None,
+        season: int = 1,
+        start_episode: int = 1,
     ) -> None:
         self._update(job, status="running", progress=1.0)
         staging = Path(cfg.staging_dir) / job.job_id
@@ -285,6 +290,8 @@ class JobManager:
         try:
             if job.job_type == "movie":
                 self._rip_movie(cfg, job, staging, year, language_mode=language_mode)
+            elif job.job_type == "tv":
+                self._rip_tv(cfg, job, staging, season=season, start_episode=start_episode, language_mode=language_mode)
             elif job.job_type == "game":
                 self._rip_game(cfg, job, staging, platform, drive_model, disc_type)
             elif job.job_type == "music":
@@ -300,14 +307,14 @@ class JobManager:
                 progress=100.0,
                 finished_at=datetime.now(timezone.utc).isoformat(),
             )
-            if job.job_type in {"movie", "game", "music"} and job.destination:
+            if job.job_type in {"movie", "tv", "game", "music"} and job.destination:
                 dest_path = Path(job.destination)
                 out_size = 0
                 if dest_path.is_file():
                     out_size = dest_path.stat().st_size
                 elif dest_path.is_dir():
                     out_size = sum(f.stat().st_size for f in dest_path.rglob("*") if f.is_file())
-                fmt_map = {"movie": "MKV", "game": "ISO/BIN", "music": "MP3"}
+                fmt_map = {"movie": "MKV", "tv": "MKV", "game": "ISO/BIN", "music": "MP3"}
                 add_or_update_item(
                     InventoryItem(
                         item_id=job.job_id,
@@ -384,6 +391,65 @@ class JobManager:
         self._log(job, f"Transferring {main_mkv.name} -> {dst}")
         transfer_to_nas(main_mkv, dst)
         self._update(job, destination=str(dst))
+
+    def _rip_tv(
+        self,
+        cfg: PortalConfig,
+        job: RipJob,
+        staging: Path,
+        season: int = 1,
+        start_episode: int = 1,
+        min_episode_sec: int = 900,
+        language_mode: Optional[str] = None,
+    ) -> None:
+        if not cfg.makemkv_path or not Path(cfg.makemkv_path).exists():
+            raise FileNotFoundError(
+                "MakeMKV (makemkvcon64.exe) not found. Install MakeMKV or set its path in Settings."
+            )
+
+        mode = language_mode or ("english" if cfg.english_only else "all")
+        sel_str = LANGUAGE_PRESETS.get(mode, LANGUAGE_PRESETS["english"])
+        apply_makemkv_selection(sel_str)
+        self._log(job, f"TV Series mode: Season {season}, starting at Episode {start_episode} (preset '{mode}').")
+
+        cmd = [
+            cfg.makemkv_path,
+            "-r",
+            "--progress=-same",
+            f"--minlength={min_episode_sec}",
+            "mkv",
+            f"dev:{job.drive_letter}",
+            "all",
+            str(staging),
+        ]
+        rc, _ = self._run_subprocess_streamed(job, cmd)
+        if rc != 0:
+            raise RuntimeError(f"MakeMKV exited with code {rc}")
+
+        mkvs = sorted(staging.glob("*.mkv"), key=lambda p: p.name)
+        if not mkvs:
+            raise RuntimeError("MakeMKV completed but produced no .mkv episode files.")
+
+        # Skip combined "Play All" title if multiple individual episodes exist and one file is >2.5x median size
+        if len(mkvs) >= 3:
+            sizes = sorted(p.stat().st_size for p in mkvs)
+            median_size = sizes[len(sizes) // 2]
+            filtered = [p for p in mkvs if p.stat().st_size <= median_size * 2.5]
+            if len(filtered) >= 2:
+                for skipped in set(mkvs) - set(filtered):
+                    self._log(job, f"Skipping combined 'Play All' title: {skipped.name}")
+                mkvs = filtered
+
+        season_dir: Optional[Path] = None
+        for idx, ep_mkv in enumerate(mkvs):
+            ep_num = start_episode + idx
+            dst = format_jellyfin_tv_episode_path(cfg, job.title, season=season, episode=ep_num)
+            season_dir = dst.parent
+            self._log(job, f"Transferring {ep_mkv.name} -> {dst.name}")
+            transfer_to_nas(ep_mkv, dst)
+
+        if season_dir:
+            self._update(job, destination=str(season_dir))
 
     def _rip_game(
         self,

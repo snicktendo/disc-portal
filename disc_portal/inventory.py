@@ -129,6 +129,27 @@ def sync_inventory_from_nas(cfg: PortalConfig, path: Optional[Path] = None) -> l
                     path=path,
                 )
 
+    # 1b. TV Shows
+    tv_dir = nas / cfg.tv_subdir
+    if tv_dir.is_dir():
+        for mkv in tv_dir.rglob("*.mkv"):
+            if mkv.name.startswith("."):
+                continue
+            dest = str(mkv)
+            if dest not in existing_by_dest:
+                add_or_update_item(
+                    InventoryItem(
+                        item_id=uuid.uuid4().hex[:10],
+                        title=mkv.stem,
+                        category="tv",
+                        ripped_at=datetime.fromtimestamp(mkv.stat().st_mtime, tz=timezone.utc).isoformat(),
+                        destination=dest,
+                        file_format="MKV",
+                        size_bytes=mkv.stat().st_size,
+                    ),
+                    path=path,
+                )
+
     # 2. Games (<NAS>/Games/<Platform>/<Title>/)
     games_dir = nas / cfg.games_subdir
     if games_dir.is_dir():
@@ -192,6 +213,7 @@ def inventory_summary(items: list[InventoryItem]) -> dict:
     return {
         "total": len(items),
         "movies": sum(1 for i in items if i.category == "movie"),
+        "tv": sum(1 for i in items if i.category == "tv"),
         "games": sum(1 for i in items if i.category == "game"),
         "music": sum(1 for i in items if i.category == "music"),
         "validated": sum(1 for i in items if i.validated),

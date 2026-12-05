@@ -12,19 +12,13 @@ A cross-platform (**Windows** & **Linux / Proxmox**) local web portal that autom
 
 ## Windows Version
 
-1. **Install Python dependencies:**
-   ```powershell
-   python -m venv .venv
-   .\.venv\Scripts\pip install -r requirements.txt
-   ```
-2. **Download required ripping tools** (MakeMKV, FFmpeg, Redumper — no firmware tools included):
+1. **Run the GUI Setup Wizard** (lets you pick the install folder, NAS path, and which tools to install — MakeMKV, Redumper, FFmpeg, Python venv, English-only filter, and Desktop shortcut; no firmware tools included):
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\setup_tools.ps1
    ```
-3. **Launch the portal:**
-   Run `start_portal.bat` and open `http://127.0.0.1:8765`.
-4. **Configure NAS path:**
-   In **NAS & Tools Settings**, set your mapped drive or UNC path (e.g. `Y:\Media` or `\\NAS\Media`).
+   *(For CLI/unattended install, pass `-Headless`.)*
+2. **Launch the portal:**
+   Run `start_portal.bat` (or the Desktop shortcut) and open `http://127.0.0.1:8765`.
 
 ---
 

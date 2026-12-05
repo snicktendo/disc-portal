@@ -107,6 +107,7 @@ class PortalConfig:
 
     # Ripping preferences
     makemkv_min_length_sec: int = 1200  # 20 min default for main movie
+    english_only: bool = True
     mp3_quality: str = "320k"  # "320k" CBR or "V0" VBR
     keep_flac_archive: bool = False
     auto_rip_on_insert: bool = False

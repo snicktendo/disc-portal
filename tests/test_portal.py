@@ -14,7 +14,7 @@ from disc_portal.disc_detector import (
     parse_linux_lsblk_drives,
     parse_nintendo_disc_header,
 )
-from disc_portal.rippers import parse_redumper_info
+from disc_portal.rippers import build_makemkv_english_profile, parse_redumper_info
 from disc_portal.nas_organizer import (
     format_game_path,
     format_jellyfin_movie_path,
@@ -149,3 +149,10 @@ WII [GameParty2.iso]:
     assert len(parsed_linux) == 1
     assert parsed_linux[0]["Drive"] == "/dev/sr0"
     assert parsed_linux[0]["MediaLoaded"] is True
+
+
+def test_makemkv_english_profile(tmp_path: Path) -> None:
+    prof = build_makemkv_english_profile(tmp_path / "eng.mmcp.xml")
+    xml = prof.read_text(encoding="utf-8")
+    assert "app_DefaultSelectionString" in xml
+    assert "&amp;(eng|nolang)" in xml

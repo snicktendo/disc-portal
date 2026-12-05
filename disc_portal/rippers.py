@@ -86,6 +86,20 @@ def parse_redumper_info(log_text: str) -> dict[str, str]:
     return info
 
 
+def build_makemkv_english_profile(profile_path: Path) -> Path:
+    """Write a MakeMKV XML profile that keeps only English (and untagged) audio/subtitles."""
+    xml_content = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<profile>\n"
+        '    <name lang="eng">English Audio and Subtitles Only</name>\n'
+        '    <profileSettings app_DefaultSelectionString="'
+        '-sel:all,+sel:audio&amp;(eng|nolang),+sel:subtitle&amp;(eng|nolang),+sel:mvcvideo,+sel:attachment" />\n'
+        "</profile>\n"
+    )
+    profile_path.write_text(xml_content, encoding="utf-8")
+    return profile_path
+
+
 class JobManager:
     """Thread-safe manager for background ripping and sector validation jobs."""
 
@@ -243,11 +257,17 @@ class JobManager:
             "-r",
             "--progress=-same",
             f"--minlength={cfg.makemkv_min_length_sec}",
+        ]
+        if cfg.english_only:
+            prof = build_makemkv_english_profile(staging / "english_only.mmcp.xml")
+            cmd.append(f"--profile={prof}")
+            self._log(job, "Filtering tracks to English audio & subtitles only.")
+        cmd.extend([
             "mkv",
             f"dev:{job.drive_letter}",
             "all",
             str(staging),
-        ]
+        ])
         rc, _ = self._run_subprocess_streamed(job, cmd)
         if rc != 0:
             raise RuntimeError(f"MakeMKV exited with code {rc}")

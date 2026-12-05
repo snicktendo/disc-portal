@@ -197,6 +197,7 @@ async function loadSettings() {
   $("sRedumper").value = config.redumper_path || "";
   $("sFfmpeg").value = config.ffmpeg_path || "";
   $("sMinLen").value = config.makemkv_min_length_sec || 1200;
+  $("sEnglishOnly").value = config.english_only === false ? "false" : "true";
 }
 
 $("settingsForm").addEventListener("submit", async (e) => {
@@ -212,6 +213,7 @@ $("settingsForm").addEventListener("submit", async (e) => {
     redumper_path: $("sRedumper").value.trim(),
     ffmpeg_path: $("sFfmpeg").value.trim(),
     makemkv_min_length_sec: parseInt($("sMinLen").value, 10) || 1200,
+    english_only: $("sEnglishOnly").value === "true",
   };
   await fetch("/api/config", {
     method: "PUT",

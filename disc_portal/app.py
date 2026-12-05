@@ -46,6 +46,7 @@ class ConfigUpdate(BaseModel):
     redumper_path: Optional[str] = None
     ffmpeg_path: Optional[str] = None
     makemkv_min_length_sec: Optional[int] = None
+    english_only: Optional[bool] = None
     mp3_quality: Optional[str] = None
     validate_after_rip: Optional[bool] = None
     redumper_retries: Optional[int] = None

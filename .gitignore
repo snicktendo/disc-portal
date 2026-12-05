@@ -7,4 +7,5 @@ reports/
 tools/
 dats/
 config.json
+inventory.json
 .env

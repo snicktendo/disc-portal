@@ -14,6 +14,13 @@ from disc_portal.disc_detector import (
     parse_linux_lsblk_drives,
     parse_nintendo_disc_header,
 )
+from disc_portal.inventory import (
+    InventoryItem,
+    add_or_update_item,
+    export_inventory_csv,
+    inventory_summary,
+    sync_inventory_from_nas,
+)
 from disc_portal.rippers import build_makemkv_english_profile, parse_redumper_info
 from disc_portal.nas_organizer import (
     format_game_path,
@@ -156,3 +163,37 @@ def test_makemkv_english_profile(tmp_path: Path) -> None:
     xml = prof.read_text(encoding="utf-8")
     assert "app_DefaultSelectionString" in xml
     assert "&amp;(eng|nolang)" in xml
+
+
+def test_inventory_tracking_and_nas_scan(tmp_path: Path) -> None:
+    inv_file = tmp_path / "inventory.json"
+    nas = tmp_path / "NAS"
+    (nas / "Movies" / "The Matrix (1999)").mkdir(parents=True)
+    (nas / "Movies" / "The Matrix (1999)" / "The Matrix (1999).mkv").write_bytes(b"mkv-bytes")
+    (nas / "Games" / "Wii" / "Game Party 2").mkdir(parents=True)
+    (nas / "Games" / "Wii" / "Game Party 2" / "Game Party 2.iso").write_bytes(b"iso-bytes")
+
+    cfg = PortalConfig(nas_base_path=str(nas))
+    items = sync_inventory_from_nas(cfg, path=inv_file)
+    assert len(items) == 2
+
+    add_or_update_item(
+        InventoryItem(
+            item_id="abc",
+            title="Discovery",
+            category="music",
+            ripped_at="2026-12-05T00:00:00Z",
+            destination=str(nas / "Music" / "Daft Punk" / "Discovery"),
+            file_format="MP3",
+            artist="Daft Punk",
+            album="Discovery",
+            size_bytes=1234,
+        ),
+        path=inv_file,
+    )
+    summary = inventory_summary(sync_inventory_from_nas(cfg, path=inv_file))
+    assert summary["total"] == 3
+    assert summary["movies"] == 1
+    assert summary["games"] == 1
+    assert summary["music"] == 1
+    assert "The Matrix (1999)" in export_inventory_csv(sync_inventory_from_nas(cfg, path=inv_file))

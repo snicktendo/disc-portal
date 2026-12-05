@@ -7,12 +7,21 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .config import PortalConfig, load_config, save_config
 from .disc_detector import detect_disc
+from .inventory import (
+    InventoryItem,
+    add_or_update_item,
+    delete_item,
+    export_inventory_csv,
+    inventory_summary,
+    load_inventory,
+    sync_inventory_from_nas,
+)
 from .rippers import JobManager
 from .validator import list_validation_reports
 
@@ -141,6 +150,35 @@ def get_report_json(report_id: str) -> FileResponse:
     if not json_path.is_file():
         raise HTTPException(status_code=404, detail="Report JSON not found")
     return FileResponse(json_path, media_type="application/json", filename=f"{report_id}.json")
+
+
+@app.get("/api/inventory")
+def get_inventory() -> dict:
+    return inventory_summary(load_inventory())
+
+
+@app.post("/api/inventory/scan")
+def scan_nas_inventory() -> dict:
+    cfg = load_config()
+    items = sync_inventory_from_nas(cfg)
+    return inventory_summary(items)
+
+
+@app.delete("/api/inventory/{item_id}")
+def remove_inventory_item(item_id: str) -> dict:
+    if not delete_item(item_id):
+        raise HTTPException(status_code=404, detail="Inventory item not found")
+    return {"deleted": item_id}
+
+
+@app.get("/api/inventory/export.csv")
+def export_inventory() -> PlainTextResponse:
+    csv_text = export_inventory_csv(load_inventory())
+    return PlainTextResponse(
+        content=csv_text,
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=disc_inventory.csv"},
+    )
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

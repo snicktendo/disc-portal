@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional
 
 from .config import PortalConfig
+from .inventory import InventoryItem, add_or_update_item
 from .nas_organizer import (
     format_game_path,
     format_jellyfin_movie_path,
@@ -233,6 +234,31 @@ class JobManager:
                 progress=100.0,
                 finished_at=datetime.now(timezone.utc).isoformat(),
             )
+            if job.job_type in {"movie", "game", "music"} and job.destination:
+                dest_path = Path(job.destination)
+                out_size = 0
+                if dest_path.is_file():
+                    out_size = dest_path.stat().st_size
+                elif dest_path.is_dir():
+                    out_size = sum(f.stat().st_size for f in dest_path.rglob("*") if f.is_file())
+                fmt_map = {"movie": "MKV", "game": "ISO/BIN", "music": "MP3"}
+                add_or_update_item(
+                    InventoryItem(
+                        item_id=job.job_id,
+                        title=job.title,
+                        category=job.job_type,
+                        ripped_at=job.finished_at,
+                        destination=job.destination,
+                        file_format=fmt_map.get(job.job_type, ""),
+                        platform=platform if job.job_type == "game" else "",
+                        year=year,
+                        artist=artist if job.job_type == "music" else "",
+                        album=album if job.job_type == "music" else "",
+                        size_bytes=out_size,
+                        validated=bool(job.report_id),
+                        report_id=job.report_id,
+                    )
+                )
             self._log(job, "Job completed successfully.")
         except Exception as exc:
             self._log(job, f"ERROR: {exc}")

@@ -19,6 +19,7 @@
 
       <nav class="nav">
         <button class="nav-btn active" data-tab="dashboard">Dashboard &amp; Rip</button>
+        <button class="nav-btn" data-tab="inventory">Ripped Inventory</button>
         <button class="nav-btn" data-tab="reports">Sector Certificates</button>
         <button class="nav-btn" data-tab="hardware">BW-16D1HT Guide</button>
         <button class="nav-btn" data-tab="settings">NAS &amp; Tools Settings</button>
@@ -104,6 +105,41 @@
         <div class="card">
           <h2>Active &amp; Recent Jobs</h2>
           <div id="jobsList" class="jobs-list"></div>
+        </div>
+      </section>
+
+      <!-- INVENTORY TAB -->
+      <section id="tab-inventory" class="tab">
+        <header class="page-head">
+          <div>
+            <h1>Ripped Media Inventory</h1>
+            <p>Track everything ripped to your NAS and expose live counts to Home Assistant.</p>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn secondary" id="btnScanNas">Scan NAS Library</button>
+            <a class="btn secondary" href="/api/inventory/export.csv" target="_blank" style="text-decoration:none;">Export CSV</a>
+          </div>
+        </header>
+
+        <div id="invStats" class="grid-cards"></div>
+
+        <div class="card">
+          <div style="display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+            <input type="text" id="invSearch" placeholder="Search title, platform, artist..." style="flex:1;min-width:200px;background:var(--panel);border:1px solid var(--border);color:var(--text);padding:9px 11px;border-radius:8px;" />
+            <select id="invFilter" style="background:var(--panel);border:1px solid var(--border);color:var(--text);padding:9px 11px;border-radius:8px;">
+              <option value="all">All Categories</option>
+              <option value="movie">Movies</option>
+              <option value="game">Games</option>
+              <option value="music">Music</option>
+            </select>
+          </div>
+          <div id="inventoryList"></div>
+        </div>
+
+        <div class="card prose">
+          <h3>Home Assistant Integration (<code>configuration.yaml</code>)</h3>
+          <p style="color:var(--muted);font-size:13px;">Add this REST sensor to Home Assistant to track your ripped library counts &amp; storage automatically:</p>
+          <pre class="log-box" id="haSnippet" style="max-height:none;"></pre>
         </div>
       </section>
 

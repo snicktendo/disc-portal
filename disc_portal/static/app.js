@@ -9,6 +9,7 @@ function setupTabs() {
       document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
       btn.classList.add("active");
       $(`tab-${btn.dataset.tab}`).classList.add("active");
+      if (btn.dataset.tab === "inventory") loadInventory();
       if (btn.dataset.tab === "reports") loadReports();
       if (btn.dataset.tab === "settings") loadSettings();
     });
@@ -155,6 +156,89 @@ async function loadJobs() {
     })
     .join("");
 }
+
+let cachedInventory = [];
+
+function renderInventoryList() {
+  const q = ($("invSearch").value || "").trim().toLowerCase();
+  const cat = $("invFilter").value;
+  const filtered = cachedInventory.filter((i) => {
+    if (cat !== "all" && i.category !== cat) return false;
+    if (!q) return true;
+    return (
+      (i.title || "").toLowerCase().includes(q) ||
+      (i.platform || "").toLowerCase().includes(q) ||
+      (i.artist || "").toLowerCase().includes(q)
+    );
+  });
+
+  const el = $("inventoryList");
+  if (!filtered.length) {
+    el.innerHTML = `<div style="color:var(--muted);font-size:13px;">No matching items. Click "Scan NAS Library" to import existing media.</div>`;
+    return;
+  }
+
+  el.innerHTML = filtered
+    .map((i) => {
+      const gb = i.size_bytes ? `${(i.size_bytes / (1024 ** 3)).toFixed(2)} GB` : "—";
+      const valBadge = i.validated
+        ? `<span class="pill ok">Validated</span>`
+        : `<span class="pill muted">${i.file_format || i.category}</span>`;
+      const meta = [i.category.toUpperCase(), i.platform, i.year, gb].filter(Boolean).join(" • ");
+      return `
+        <div class="report-item">
+          <div class="job-top">
+            <strong>${i.title}</strong>
+            <span>${valBadge} <button class="btn secondary" style="padding:4px 8px;margin-left:6px;" onclick="deleteInventoryItem('${i.item_id}')">Remove</button></span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);">${meta} &bull; ${i.destination}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+async function loadInventory() {
+  const res = await fetch("/api/inventory");
+  const data = await res.json();
+  cachedInventory = data.items || [];
+  const totalGb = ((data.total_bytes || 0) / (1024 ** 3)).toFixed(1);
+  $("invStats").innerHTML = `
+    <div class="drive-card"><div class="drive-name">Total Ripped</div><div style="font-size:24px;font-weight:700;margin-top:6px;">${data.total || 0}</div></div>
+    <div class="drive-card"><div class="drive-name">Movies / Games / Music</div><div style="font-size:18px;font-weight:700;margin-top:6px;">${data.movies || 0} / ${data.games || 0} / ${data.music || 0}</div></div>
+    <div class="drive-card"><div class="drive-name">Validated / Size</div><div style="font-size:18px;font-weight:700;margin-top:6px;">${data.validated || 0} &bull; ${totalGb} GB</div></div>
+  `;
+  $("haSnippet").textContent = `rest:
+  - resource: ${window.location.origin}/api/inventory
+    scan_interval: 300
+    sensor:
+      - name: "DiscPortal Ripped Media"
+        value_template: "{{ value_json.total }}"
+        unit_of_measurement: "discs"
+        json_attributes:
+          - movies
+          - games
+          - music
+          - validated
+          - total_bytes`;
+  renderInventoryList();
+}
+
+async function scanNasInventory() {
+  $("btnScanNas").textContent = "Scanning...";
+  await fetch("/api/inventory/scan", { method: "POST" });
+  $("btnScanNas").textContent = "Scan NAS Library";
+  await loadInventory();
+}
+
+async function deleteInventoryItem(itemId) {
+  await fetch(`/api/inventory/${itemId}`, { method: "DELETE" });
+  await loadInventory();
+}
+
+$("btnScanNas").addEventListener("click", scanNasInventory);
+$("invSearch").addEventListener("input", renderInventoryList);
+$("invFilter").addEventListener("change", renderInventoryList);
 
 async function loadReports() {
   const res = await fetch("/api/reports");

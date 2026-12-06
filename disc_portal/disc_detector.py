@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 from dataclasses import asdict, dataclass
@@ -26,6 +27,7 @@ class DiscInfo:
     detected_title: str = ""
     detected_platform: str = ""
     detected_serial: str = ""
+    detected_season: Optional[int] = None
     notes: str = ""
 
     def to_dict(self) -> dict:
@@ -40,6 +42,31 @@ def clean_volume_label(label: str) -> str:
     if cleaned.isupper():
         cleaned = cleaned.title()
     return cleaned
+
+
+_TV_LABEL_RE = re.compile(
+    r"^(?P<show>.+?)[ _-]+(?:S(?P<s1>\d{1,2})[ _-]*(?:D|DISC|E)?(?P<d1>\d{1,2})?|SEASON[ _-]*(?P<s2>\d{1,2})(?:[ _-]+(?:DISC|D)[ _-]*(?P<d2>\d{1,2}))?)$",
+    re.IGNORECASE,
+)
+
+
+def parse_tv_volume_label(label: str) -> Optional[tuple[str, int, int]]:
+    """
+    Detect TV show name, season number, and disc number from a disc volume label.
+
+    Examples:
+        SLIDERS_S4D1 -> ('Sliders', 4, 1)
+        COWBOY_BEBOP_SEASON_1_DISC_2 -> ('Cowboy Bebop', 1, 2)
+    """
+    if not label:
+        return None
+    m = _TV_LABEL_RE.match(label.strip())
+    if not m:
+        return None
+    show = clean_volume_label(m.group("show"))
+    season = int(m.group("s1") or m.group("s2") or 1)
+    disc = int(m.group("d1") or m.group("d2") or 1)
+    return (show, season, disc)
 
 
 def parse_nintendo_disc_header(header: bytes) -> Optional[tuple[str, str, str, str]]:
@@ -341,7 +368,15 @@ def detect_disc(preferred_drive: Optional[str] = None) -> list[DiscInfo]:
                 info.category = category
                 info.recommended_format = rec_fmt
                 info.notes = notes
-                info.detected_title = clean_volume_label(volume_name)
+                tv_match = parse_tv_volume_label(volume_name) if category == "movie" else None
+                if tv_match:
+                    show_name, season_num, disc_num = tv_match
+                    info.category = "tv"
+                    info.detected_title = show_name
+                    info.detected_season = season_num
+                    info.notes = f"TV Series detected: {show_name} — Season {season_num} (Disc {disc_num})."
+                else:
+                    info.detected_title = clean_volume_label(volume_name)
                 platform_map = {
                     "game_ps1": "PlayStation 1",
                     "game_ps2": "PlayStation 2",

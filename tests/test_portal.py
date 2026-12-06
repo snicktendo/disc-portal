@@ -13,6 +13,7 @@ from disc_portal.disc_detector import (
     clean_volume_label,
     parse_linux_lsblk_drives,
     parse_nintendo_disc_header,
+    parse_tv_volume_label,
 )
 from disc_portal.inventory import (
     InventoryItem,
@@ -159,6 +160,8 @@ WII [GameParty2.iso]:
     assert wii == ("game_wii", "Wii", "RV2E5D", "Game Party 2")
 
     assert clean_volume_label("THE_MATRIX_UHD") == "The Matrix Uhd"
+    assert parse_tv_volume_label("SLIDERS_S4D1") == ("Sliders", 4, 1)
+    assert parse_tv_volume_label("COWBOY_BEBOP_SEASON_1_DISC_2") == ("Cowboy Bebop", 1, 2)
 
     lsblk_sample = '{"blockdevices":[{"name":"sr0","type":"rom","model":"ASUS BW-16D1HT","size":4699979776,"label":"GAMEPARTY2","mountpoint":null}]}'
     parsed_linux = parse_linux_lsblk_drives(lsblk_sample)

@@ -89,7 +89,11 @@ async function loadDrives() {
     if (active.detected_platform) {
       $("fPlatform").value = active.detected_platform;
     }
+    if (active.detected_season) {
+      $("fSeason").value = active.detected_season;
+    }
     if (active.category === "movie") $("fType").value = "movie";
+    else if (active.category === "tv") $("fType").value = "tv";
     else if (active.category === "game") $("fType").value = "game";
     else if (active.category === "music") $("fType").value = "music";
     updateFormVisibility();

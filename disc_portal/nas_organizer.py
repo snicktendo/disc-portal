@@ -95,12 +95,41 @@ def format_music_dir(
     return Path(cfg.nas_base_path) / cfg.music_subdir / clean_artist / album_folder
 
 
+def _inherit_parent_perms(path: Path, is_dir: bool = False) -> None:
+    """On POSIX, match parent folder UID/GID (e.g., Samba user 101000) and grant group rw."""
+    if os.name == "nt":
+        return
+    try:
+        ref = path.parent
+        while ref != ref.parent and not ref.exists():
+            ref = ref.parent
+        if ref.exists():
+            st = ref.stat()
+            os.chown(path, st.st_uid, st.st_gid)
+        os.chmod(path, 0o775 if is_dir else 0o664)
+    except OSError:
+        pass
+
+
+def _ensure_nas_dir(dir_path: Path) -> None:
+    """Create NAS directories and apply Samba-writable ownership/permissions."""
+    missing: list[Path] = []
+    cur = dir_path
+    while cur != cur.parent and not cur.exists():
+        missing.append(cur)
+        cur = cur.parent
+    dir_path.mkdir(parents=True, exist_ok=True)
+    for p in reversed(missing):
+        _inherit_parent_perms(p, is_dir=True)
+
+
 def _move_or_copy_file(src_file: Path, dst_file: Path) -> None:
     """Use instant atomic rename when on the same filesystem, otherwise copy via .part and verify size."""
-    dst_file.parent.mkdir(parents=True, exist_ok=True)
+    _ensure_nas_dir(dst_file.parent)
     try:
         if src_file.stat().st_dev == dst_file.parent.stat().st_dev:
             os.replace(src_file, dst_file)
+            _inherit_parent_perms(dst_file, is_dir=False)
             return
     except OSError:
         pass
@@ -110,6 +139,7 @@ def _move_or_copy_file(src_file: Path, dst_file: Path) -> None:
     if tmp_dst.stat().st_size != src_file.stat().st_size:
         raise IOError(f"Size mismatch transferring {src_file.name} to NAS")
     tmp_dst.replace(dst_file)
+    _inherit_parent_perms(dst_file, is_dir=False)
 
 
 def transfer_to_nas(src: Path, dst: Path) -> Path:

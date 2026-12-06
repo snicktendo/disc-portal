@@ -23,7 +23,7 @@ from .inventory import (
     load_inventory,
     sync_inventory_from_nas,
 )
-from .rippers import JobManager, parse_makemkv_info_tracks
+from .rippers import JobManager, eject_drive, parse_makemkv_info_tracks
 from .validator import list_validation_reports
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -60,6 +60,7 @@ class ConfigUpdate(BaseModel):
     ffmpeg_path: Optional[str] = None
     makemkv_min_length_sec: Optional[int] = None
     english_only: Optional[bool] = None
+    auto_eject: Optional[bool] = None
     mp3_quality: Optional[str] = None
     validate_after_rip: Optional[bool] = None
     redumper_retries: Optional[int] = None
@@ -95,6 +96,12 @@ def scan_disc_tracks(drive: str = "/dev/sr0") -> dict:
     )
     tracks = parse_makemkv_info_tracks(proc.stdout)
     return {"drive": drive, "titles": tracks}
+
+
+@app.post("/api/drives/eject")
+def eject_optical_drive(drive: str = "/dev/sr0") -> dict:
+    ok = eject_drive(drive)
+    return {"drive": drive, "ejected": ok}
 
 
 @app.get("/api/config")

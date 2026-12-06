@@ -111,6 +111,7 @@ class PortalConfig:
     mp3_quality: str = "320k"  # "320k" CBR or "V0" VBR
     keep_flac_archive: bool = False
     auto_rip_on_insert: bool = False
+    auto_eject: bool = True
     validate_after_rip: bool = True
     redumper_retries: int = 20
 

@@ -152,6 +152,32 @@ def parse_makemkv_info_tracks(info_output: str) -> list[dict]:
     return [titles[k] for k in sorted(titles)]
 
 
+def eject_drive(drive_id: str) -> bool:
+    """Eject the optical drive tray on Linux (/dev/sr*) or Windows (E:)."""
+    if not drive_id:
+        return False
+    if os.name == "nt":
+        letter = drive_id.rstrip("\\")
+        ps_cmd = (
+            f"(New-Object -ComObject Shell.Application).Namespace(17)"
+            f".ParseName('{letter}').InvokeVerb('Eject')"
+        )
+        res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True, timeout=10)
+        return res.returncode == 0
+    try:
+        import fcntl
+
+        fd = os.open(drive_id, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            fcntl.ioctl(fd, 0x5309)  # CDROMEJECT
+            return True
+        finally:
+            os.close(fd)
+    except Exception:
+        res = subprocess.run(["eject", drive_id], capture_output=True, timeout=10)
+        return res.returncode == 0
+
+
 def build_makemkv_english_profile(profile_path: Path) -> Path:
     """Write a MakeMKV XML profile that keeps only English (and untagged) audio/subtitles."""
     xml_content = (
@@ -333,6 +359,11 @@ class JobManager:
                     )
                 )
             self._log(job, "Job completed successfully.")
+            if cfg.auto_eject:
+                if eject_drive(job.drive_letter):
+                    self._log(job, f"Ejected drive {job.drive_letter}.")
+                else:
+                    self._log(job, f"Note: Could not auto-eject {job.drive_letter}.")
         except Exception as exc:
             self._log(job, f"ERROR: {exc}")
             self._update(

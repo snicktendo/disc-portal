@@ -64,7 +64,7 @@ async function loadDrives() {
         <div class="drive-card">
           <div class="drive-head">
             <span class="drive-name">${d.drive_name} (${d.drive_letter})</span>
-            ${badge}
+            <span>${badge} <button class="btn secondary" style="padding:3px 8px;margin-left:6px;font-size:11px;" onclick="ejectOpticalDrive('${d.drive_letter}')">Eject</button></span>
           </div>
           <div class="drive-meta">
             <div><strong>Volume:</strong> ${d.volume_label || "—"} &bull; <strong>Size:</strong> ${gb}</div>
@@ -293,6 +293,7 @@ async function loadSettings() {
   $("sFfmpeg").value = config.ffmpeg_path || "";
   $("sMinLen").value = config.makemkv_min_length_sec || 1200;
   $("sEnglishOnly").value = config.english_only === false ? "false" : "true";
+  $("sAutoEject").value = config.auto_eject === false ? "false" : "true";
 }
 
 $("settingsForm").addEventListener("submit", async (e) => {
@@ -309,6 +310,7 @@ $("settingsForm").addEventListener("submit", async (e) => {
     ffmpeg_path: $("sFfmpeg").value.trim(),
     makemkv_min_length_sec: parseInt($("sMinLen").value, 10) || 1200,
     english_only: $("sEnglishOnly").value === "true",
+    auto_eject: $("sAutoEject").value === "true",
   };
   await fetch("/api/config", {
     method: "PUT",
@@ -318,6 +320,11 @@ $("settingsForm").addEventListener("submit", async (e) => {
   await loadHealth();
   alert("Settings saved.");
 });
+
+async function ejectOpticalDrive(drive) {
+  await fetch(`/api/drives/eject?drive=${encodeURIComponent(drive)}`, { method: "POST" });
+  setTimeout(loadDrives, 1200);
+}
 
 async function scanDiscTracks() {
   const drive = $("fDrive").value.trim();
